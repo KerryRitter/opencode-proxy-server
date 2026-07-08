@@ -1,0 +1,13 @@
+[Unit]
+Description=OpenCode OpenAI-compatible proxy (manages opencode serve)
+After=network.target
+
+[Service]
+Type=simple
+WorkingDirectory=/opt/opencode-proxy-server
+ExecStart=/opt/opencode-proxy-server/opencode-proxy-server -config /opt/opencode-proxy-server/config.json
+Restart=on-failure
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target

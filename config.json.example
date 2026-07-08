@@ -1,0 +1,20 @@
+{
+  "PORT": 8083,
+  "API_KEY": "change-me",
+  "BIND_HOST": "127.0.0.1",
+  "OPENCODE_SERVER_URL": "http://127.0.0.1:4096",
+  "WORKSPACE_DIRECTORY": "/path/to/workspace",
+  "MANAGE_OPENCODE": true,
+  "OPENCODE_BINARY": "opencode",
+  "OPENCODE_STARTUP_TIMEOUT_SECS": 60,
+  "OPENCODE_LOG_CHILD": false,
+  "OPENCODE_AGENT": "build",
+  "DISABLE_TOOLS": true,
+  "REQUEST_TIMEOUT_SECS": 600,
+  "SHUTDOWN_TIMEOUT_SECS": 30,
+  "MAX_CONCURRENT": 1,
+  "MAX_BODY_BYTES": 10485760,
+  "CORS_ORIGINS": "*",
+  "ENABLE_METRICS": true,
+  "DEBUG": false
+}
