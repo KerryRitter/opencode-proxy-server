@@ -43,14 +43,12 @@ func (s *Server) Handler() http.Handler {
 	if s.cfg.EnableMetrics {
 		mux.HandleFunc("GET /metrics", s.handleMetrics)
 	}
-	mux.HandleFunc("GET /v1/models", s.withAuth(s.handleModels))
-	mux.HandleFunc("POST /v1/chat/completions", s.withAuth(s.handleChatCompletions))
+	mux.HandleFunc("GET /v1/models", s.withAuth(s.handleModels, false))
+	mux.HandleFunc("POST /v1/chat/completions", s.withAuth(s.handleChatCompletions, false))
 
-	// Anthropic Messages API surface (for Claude Code / headroom passthrough).
-	// No local API-key auth: the caller forwards its own upstream creds and the
-	// server is localhost-bound.
-	mux.HandleFunc("POST /v1/messages", s.handleMessages)
-	mux.HandleFunc("POST /v1/messages/count_tokens", s.handleCountTokens)
+	// Anthropic Messages API surface (Claude Code / Anthropic SDKs).
+	mux.HandleFunc("POST /v1/messages", s.withAuth(s.handleMessages, true))
+	mux.HandleFunc("POST /v1/messages/count_tokens", s.withAuth(s.handleCountTokens, true))
 
 	var chain []func(http.Handler) http.Handler
 	chain = append(chain, middleware.CORS(s.cfg.CorsOrigins))
@@ -59,14 +57,27 @@ func (s *Server) Handler() http.Handler {
 	return middleware.Chain(mux, chain...)
 }
 
-func (s *Server) withAuth(next http.HandlerFunc) http.HandlerFunc {
+// authorized accepts Authorization: Bearer <API_KEY> or x-api-key: <API_KEY>
+// so OpenAI and Anthropic clients can share the same configured secret.
+func (s *Server) authorized(r *http.Request) bool {
+	if s.cfg.APIKey == "" {
+		return true
+	}
+	if r.Header.Get("Authorization") == "Bearer "+s.cfg.APIKey {
+		return true
+	}
+	return r.Header.Get("x-api-key") == s.cfg.APIKey
+}
+
+func (s *Server) withAuth(next http.HandlerFunc, anthropic bool) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		if s.cfg.APIKey != "" {
-			auth := r.Header.Get("Authorization")
-			if auth != "Bearer "+s.cfg.APIKey {
+		if !s.authorized(r) {
+			if anthropic {
+				writeAnthropicError(w, http.StatusUnauthorized, "Unauthorized", "authentication_error")
+			} else {
 				writeOpenAIError(w, http.StatusUnauthorized, "Unauthorized", "invalid_request_error", "unauthorized")
-				return
 			}
+			return
 		}
 		next(w, r)
 	}

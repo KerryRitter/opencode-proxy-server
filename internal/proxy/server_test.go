@@ -1,10 +1,49 @@
 package proxy
 
 import (
+	"net/http"
 	"testing"
 
+	"opencode-proxy-server/internal/config"
 	"opencode-proxy-server/internal/opencode"
 )
+
+func TestAuthorized(t *testing.T) {
+	t.Parallel()
+	s := &Server{cfg: config.Config{APIKey: "secret"}}
+
+	req := func(auth, xAPIKey string) *http.Request {
+		r, _ := http.NewRequest(http.MethodPost, "/v1/messages", nil)
+		if auth != "" {
+			r.Header.Set("Authorization", auth)
+		}
+		if xAPIKey != "" {
+			r.Header.Set("x-api-key", xAPIKey)
+		}
+		return r
+	}
+
+	if !s.authorized(req("Bearer secret", "")) {
+		t.Fatal("Bearer should pass")
+	}
+	if !s.authorized(req("", "secret")) {
+		t.Fatal("x-api-key should pass")
+	}
+	if s.authorized(req("Bearer wrong", "")) {
+		t.Fatal("wrong Bearer should fail")
+	}
+	if s.authorized(req("", "wrong")) {
+		t.Fatal("wrong x-api-key should fail")
+	}
+	if s.authorized(req("", "")) {
+		t.Fatal("missing credentials should fail")
+	}
+
+	open := &Server{cfg: config.Config{APIKey: ""}}
+	if !open.authorized(req("", "")) {
+		t.Fatal("empty API_KEY should allow all")
+	}
+}
 
 func TestSplitModel(t *testing.T) {
 	t.Parallel()

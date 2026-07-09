@@ -30,13 +30,13 @@ flowchart LR
   OC["OpenCode serve :4096"]
   Models["Provider models\n(GLM, etc.)"]
 
-  OpenAI -->|"Bearer API_KEY\n/v1/chat/completions"| Proxy
-  Anthropic -->|"/v1/messages\n(no local auth)"| Proxy
+  OpenAI -->|"Bearer / x-api-key\n/v1/chat/completions"| Proxy
+  Anthropic -->|"Bearer / x-api-key\n/v1/messages"| Proxy
   Proxy -->|"OpenCode HTTP API"| OC
   OC --> Models
 ```
 
-The proxy sits between your application and OpenCode. It translates OpenAI and Anthropic request/response formats, enforces concurrency limits, and optionally manages the OpenCode child process lifecycle.
+The proxy sits between your application and OpenCode. It translates OpenAI and Anthropic request/response formats, enforces concurrency limits, and optionally manages the OpenCode child process lifecycle. Both API surfaces share the same `API_KEY` auth.
 
 ---
 
@@ -121,12 +121,13 @@ The proxy also speaks a subset of the Anthropic Messages API so Claude Code (or 
 
 ```bash
 export ANTHROPIC_BASE_URL=http://127.0.0.1:8083
-# Client may still send an Anthropic API key; the proxy does not check it.
+export ANTHROPIC_API_KEY=<your-api-key>   # same value as API_KEY in config.json
 ```
 
 ```bash
 curl -X POST http://127.0.0.1:8083/v1/messages \
   -H "Content-Type: application/json" \
+  -H "x-api-key: <your-api-key>" \
   -H "anthropic-version: 2023-06-01" \
   -d '{
     "model": "claude-sonnet-4-20250514",
@@ -136,10 +137,7 @@ curl -X POST http://127.0.0.1:8083/v1/messages \
   }'
 ```
 
-Notes:
-
-- **No local API-key auth** on `/v1/messages` — intended for localhost / trusted passthrough (e.g. Claude Code via a headroom proxy). Keep `BIND_HOST=127.0.0.1`.
-- Supports JSON and SSE streaming, tools → `tool_use` blocks, and `POST /v1/messages/count_tokens` (char/4 estimate).
+Supports JSON and SSE streaming, tools → `tool_use` blocks, and `POST /v1/messages/count_tokens` (char/4 estimate).
 
 ---
 
@@ -152,10 +150,10 @@ Notes:
 | `GET /metrics` | No | JSON runtime stats (requests, latency, tokens) |
 | `GET /v1/models` | Yes | List models from OpenCode providers |
 | `POST /v1/chat/completions` | Yes | OpenAI chat completion (JSON and SSE streaming) |
-| `POST /v1/messages` | No | Anthropic Messages API (JSON and SSE streaming) |
-| `POST /v1/messages/count_tokens` | No | Rough input token estimate for Anthropic clients |
+| `POST /v1/messages` | Yes | Anthropic Messages API (JSON and SSE streaming) |
+| `POST /v1/messages/count_tokens` | Yes | Rough input token estimate for Anthropic clients |
 
-OpenAI routes use `Authorization: Bearer <API_KEY>`. If `API_KEY` is empty, those routes run without auth (not recommended outside local dev). Anthropic routes intentionally skip local auth — see above.
+All `/v1/*` routes require the same `API_KEY` when set. Clients may send either `Authorization: Bearer <API_KEY>` or `x-api-key: <API_KEY>`. If `API_KEY` is empty, auth is disabled (not recommended outside local dev).
 
 ---
 
@@ -167,7 +165,7 @@ All settings live in `config.json`. Environment variables with the **same name**
 |---|---|---|
 | `PORT` | `8083` | Proxy listen port |
 | `BIND_HOST` | `127.0.0.1` | Bind address (`0.0.0.0` for LAN/Docker) |
-| `API_KEY` | _(empty)_ | Bearer token for OpenAI routes; empty disables auth |
+| `API_KEY` | _(empty)_ | Shared secret for all `/v1/*` routes; empty disables auth |
 | `OPENCODE_SERVER_URL` | `http://127.0.0.1:4096` | OpenCode backend URL |
 | `MANAGE_OPENCODE` | `true` | Auto-start `opencode serve` if not running |
 | `OPENCODE_BINARY` | `opencode` | Path to OpenCode CLI |

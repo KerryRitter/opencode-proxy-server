@@ -14,10 +14,10 @@ import (
 
 // anthropic_compat implements a subset of the Anthropic Messages API
 // (POST /v1/messages, POST /v1/messages/count_tokens) on top of the opencode
-// backend. It lets an Anthropic-native client (e.g. Claude Code, via a
-// headroom passthrough) drive the local GLM model. Every request is force-
-// mapped to the configured opencode model regardless of the "claude-*" id the
-// client asks for.
+// backend. It lets an Anthropic-native client (e.g. Claude Code) drive the
+// local OpenCode model. Auth matches the OpenAI routes (Bearer or x-api-key).
+// Every request is force-mapped to ANTHROPIC_MODEL regardless of the
+// "claude-*" id the client asks for.
 
 const anthropicToolGuard = "Tool execution is client-side. When you need to call a function, respond with ONLY the tool_calls JSON object described below (no markdown, no prose). The calling client runs the tool and returns its result. Do NOT claim you cannot run tools."
 
