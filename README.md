@@ -6,6 +6,8 @@ Built in Go for low overhead, predictable concurrency, and clean operational sur
 
 Inspired by [dxxzst/opencode-to-openai](https://github.com/dxxzst/opencode-to-openai).
 
+> **LLMs / coding agents:** Do not improvise an install from this README alone. Read and follow [`readme-llm.txt`](./readme-llm.txt) end-to-end — it has the system checks, required prompts (`API_KEY`, `WORKSPACE_DIRECTORY`), build/run steps, and verification curls.
+
 ---
 
 ## Why use this?
