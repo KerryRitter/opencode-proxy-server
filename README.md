@@ -1,6 +1,6 @@
 # OpenCode Proxy Server
 
-A production-ready HTTP proxy that exposes [OpenCode](https://opencode.ai) through an **OpenAI-compatible API**. Drop it in front of your OpenCode backend and any client that speaks the OpenAI SDK — LangChain, `open_deep_research`, curl, or your own app — can use OpenCode models without custom integration code.
+A production-ready HTTP proxy that exposes [OpenCode](https://opencode.ai) through **OpenAI-compatible** and **Anthropic Messages** APIs. Drop it in front of your OpenCode backend and clients that speak either shape — LangChain, Claude Code, `open_deep_research`, curl, or your own app — can use OpenCode models without custom integration code.
 
 Built in Go for low overhead, predictable concurrency, and clean operational surfaces (health checks, metrics, structured logs).
 
@@ -13,6 +13,7 @@ Inspired by [dxxzst/opencode-to-openai](https://github.com/dxxzst/opencode-to-op
 | Problem | How this proxy helps |
 |---|---|
 | Clients expect OpenAI's `/v1/chat/completions` shape | Full compatibility with models, streaming, and structured output |
+| Clients expect Anthropic's `/v1/messages` shape | Messages API + SSE streaming for Claude Code / Anthropic SDKs |
 | OpenCode tools spawn subagents in batch/API workloads | **Plain chat mode** disables tools at the API level (`tools: {"*": false}`) |
 | You don't want to babysit `opencode serve` | Auto-starts and stops OpenCode when `MANAGE_OPENCODE=true` (default) |
 | Production needs observability | `/health`, `/ready`, `/metrics`, request IDs, and access logs |
@@ -23,17 +24,19 @@ Inspired by [dxxzst/opencode-to-openai](https://github.com/dxxzst/opencode-to-op
 
 ```mermaid
 flowchart LR
-  Client["OpenAI SDK / LangChain / curl"]
+  OpenAI["OpenAI SDK / LangChain"]
+  Anthropic["Claude Code / Anthropic SDK"]
   Proxy["opencode-proxy-server :8083"]
   OC["OpenCode serve :4096"]
   Models["Provider models\n(GLM, etc.)"]
 
-  Client -->|"Bearer API_KEY\n/v1/chat/completions"| Proxy
+  OpenAI -->|"Bearer API_KEY\n/v1/chat/completions"| Proxy
+  Anthropic -->|"/v1/messages\n(no local auth)"| Proxy
   Proxy -->|"OpenCode HTTP API"| OC
   OC --> Models
 ```
 
-The proxy sits between your application and OpenCode. It translates OpenAI request/response formats, enforces concurrency limits, and optionally manages the OpenCode child process lifecycle.
+The proxy sits between your application and OpenCode. It translates OpenAI and Anthropic request/response formats, enforces concurrency limits, and optionally manages the OpenCode child process lifecycle.
 
 ---
 
@@ -112,6 +115,34 @@ Structured output / JSON schema requests are supported for research pipelines th
 
 ---
 
+## Using with Claude Code / Anthropic clients
+
+The proxy also speaks a subset of the Anthropic Messages API so Claude Code (or any Anthropic SDK client) can drive your OpenCode model. Every request is force-mapped to `ANTHROPIC_MODEL` regardless of the `claude-*` id the client asks for.
+
+```bash
+export ANTHROPIC_BASE_URL=http://127.0.0.1:8083
+# Client may still send an Anthropic API key; the proxy does not check it.
+```
+
+```bash
+curl -X POST http://127.0.0.1:8083/v1/messages \
+  -H "Content-Type: application/json" \
+  -H "anthropic-version: 2023-06-01" \
+  -d '{
+    "model": "claude-sonnet-4-20250514",
+    "max_tokens": 256,
+    "messages": [{"role": "user", "content": "Reply with exactly: PROXY_OK"}],
+    "stream": false
+  }'
+```
+
+Notes:
+
+- **No local API-key auth** on `/v1/messages` — intended for localhost / trusted passthrough (e.g. Claude Code via a headroom proxy). Keep `BIND_HOST=127.0.0.1`.
+- Supports JSON and SSE streaming, tools → `tool_use` blocks, and `POST /v1/messages/count_tokens` (char/4 estimate).
+
+---
+
 ## API reference
 
 | Endpoint | Auth | Description |
@@ -120,9 +151,11 @@ Structured output / JSON schema requests are supported for research pipelines th
 | `GET /ready` | No | Readiness — OpenCode backend is reachable |
 | `GET /metrics` | No | JSON runtime stats (requests, latency, tokens) |
 | `GET /v1/models` | Yes | List models from OpenCode providers |
-| `POST /v1/chat/completions` | Yes | Chat completion (JSON and SSE streaming) |
+| `POST /v1/chat/completions` | Yes | OpenAI chat completion (JSON and SSE streaming) |
+| `POST /v1/messages` | No | Anthropic Messages API (JSON and SSE streaming) |
+| `POST /v1/messages/count_tokens` | No | Rough input token estimate for Anthropic clients |
 
-Authentication uses `Authorization: Bearer <API_KEY>`. If `API_KEY` is empty, the server runs without auth (not recommended outside local dev).
+OpenAI routes use `Authorization: Bearer <API_KEY>`. If `API_KEY` is empty, those routes run without auth (not recommended outside local dev). Anthropic routes intentionally skip local auth — see above.
 
 ---
 
@@ -134,7 +167,7 @@ All settings live in `config.json`. Environment variables with the **same name**
 |---|---|---|
 | `PORT` | `8083` | Proxy listen port |
 | `BIND_HOST` | `127.0.0.1` | Bind address (`0.0.0.0` for LAN/Docker) |
-| `API_KEY` | _(empty)_ | Bearer token; empty disables auth |
+| `API_KEY` | _(empty)_ | Bearer token for OpenAI routes; empty disables auth |
 | `OPENCODE_SERVER_URL` | `http://127.0.0.1:4096` | OpenCode backend URL |
 | `MANAGE_OPENCODE` | `true` | Auto-start `opencode serve` if not running |
 | `OPENCODE_BINARY` | `opencode` | Path to OpenCode CLI |
@@ -142,6 +175,7 @@ All settings live in `config.json`. Environment variables with the **same name**
 | `OPENCODE_LOG_CHILD` | `false` | Pipe child stdout/stderr to proxy logs |
 | `WORKSPACE_DIRECTORY` | _(required)_ | Workspace passed to OpenCode |
 | `OPENCODE_AGENT` | `build` | OpenCode agent name |
+| `ANTHROPIC_MODEL` | `zai-coding-plan/glm-5.2` | OpenCode model used for `/v1/messages` |
 | `DISABLE_TOOLS` | `true` | Disable tools for plain chat mode |
 | `REQUEST_TIMEOUT_SECS` | `600` | Per-request timeout |
 | `SHUTDOWN_TIMEOUT_SECS` | `30` | Graceful shutdown window |
@@ -200,7 +234,7 @@ Project layout:
 ├── internal/
 │   ├── config/             # config.json + env loading
 │   ├── opencode/           # OpenCode HTTP client + process supervisor
-│   ├── proxy/              # OpenAI-compatible handlers
+│   ├── proxy/              # OpenAI + Anthropic-compatible handlers
 │   ├── middleware/         # CORS, logging, request ID, recovery
 │   └── metrics/            # runtime counters
 ├── deploy/                 # systemd unit

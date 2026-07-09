@@ -46,6 +46,12 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /v1/models", s.withAuth(s.handleModels))
 	mux.HandleFunc("POST /v1/chat/completions", s.withAuth(s.handleChatCompletions))
 
+	// Anthropic Messages API surface (for Claude Code / headroom passthrough).
+	// No local API-key auth: the caller forwards its own upstream creds and the
+	// server is localhost-bound.
+	mux.HandleFunc("POST /v1/messages", s.handleMessages)
+	mux.HandleFunc("POST /v1/messages/count_tokens", s.handleCountTokens)
+
 	var chain []func(http.Handler) http.Handler
 	chain = append(chain, middleware.CORS(s.cfg.CorsOrigins))
 	chain = append(chain, middleware.MaxBytes(int64(s.cfg.MaxBodyBytes)))

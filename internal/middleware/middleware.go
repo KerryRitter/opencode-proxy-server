@@ -35,6 +35,18 @@ func (w *statusWriter) Write(b []byte) (int, error) {
 	return n, err
 }
 
+// Flush forwards to the underlying ResponseWriter so SSE/streaming handlers can
+// flush through the middleware chain. Without this, w.(http.Flusher) fails and
+// streaming responses never reach the client.
+func (w *statusWriter) Flush() {
+	if f, ok := w.ResponseWriter.(http.Flusher); ok {
+		if w.status == 0 {
+			w.status = http.StatusOK
+		}
+		f.Flush()
+	}
+}
+
 func Chain(h http.Handler, wrappers ...func(http.Handler) http.Handler) http.Handler {
 	for i := len(wrappers) - 1; i >= 0; i-- {
 		h = wrappers[i](h)

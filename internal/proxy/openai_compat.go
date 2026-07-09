@@ -9,6 +9,8 @@ import (
 	"opencode-proxy-server/internal/opencode"
 )
 
+const langchainToolGuard = "OpenCode agent tools are disabled. When you need to call a function, respond with ONLY a JSON tool_calls object (no markdown). The Python client executes tools locally (e.g. web_search). Do NOT spawn subagents, delegate tasks, or read local files."
+
 type responseFormat struct {
 	Type       string `json:"type"`
 	JSONSchema *struct {
@@ -57,7 +59,7 @@ func enrichSystem(system string, req chatRequest, disableTools bool) string {
 		}
 	}
 
-	if len(req.Tools) > 0 && !disableTools {
+	if len(req.Tools) > 0 {
 		var toolLines []string
 		for _, t := range req.Tools {
 			if t.Type != "function" {
@@ -78,9 +80,10 @@ When you MUST call one or more functions, respond with ONLY this JSON object (no
 {"tool_calls":[{"id":"call_1","type":"function","function":{"name":"FUNCTION_NAME","arguments":"{\"key\":\"value\"}"}}]}
 
 When no function call is needed, respond with normal assistant text (not JSON).`)
-	}
-
-	if disableTools {
+		if disableTools {
+			blocks = append(blocks, langchainToolGuard)
+		}
+	} else if disableTools {
 		blocks = append(blocks, toolGuard)
 	}
 

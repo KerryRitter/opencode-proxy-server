@@ -15,6 +15,7 @@ type Config struct {
 	OpencodeServerURL       string `json:"OPENCODE_SERVER_URL"`
 	WorkspaceDirectory      string `json:"WORKSPACE_DIRECTORY"`
 	OpencodeAgent           string `json:"OPENCODE_AGENT"`
+	AnthropicModel          string `json:"ANTHROPIC_MODEL"`
 	ManageOpencode          bool   `json:"MANAGE_OPENCODE"`
 	OpencodeBinary          string `json:"OPENCODE_BINARY"`
 	OpencodeStartupTimeout  int    `json:"OPENCODE_STARTUP_TIMEOUT_SECS"`
@@ -54,6 +55,7 @@ func defaults() Config {
 		OpencodeServerURL:      "http://127.0.0.1:4096",
 		WorkspaceDirectory:     "",
 		OpencodeAgent:          "build",
+		AnthropicModel:         "zai-coding-plan/glm-5.2",
 		ManageOpencode:         true,
 		OpencodeBinary:         "opencode",
 		OpencodeStartupTimeout: 60,
@@ -98,6 +100,9 @@ func applyEnv(cfg *Config) {
 	}
 	if v := os.Getenv("OPENCODE_AGENT"); v != "" {
 		cfg.OpencodeAgent = v
+	}
+	if v := os.Getenv("ANTHROPIC_MODEL"); v != "" {
+		cfg.AnthropicModel = v
 	}
 	if v := os.Getenv("OPENCODE_BINARY"); v != "" {
 		cfg.OpencodeBinary = v
